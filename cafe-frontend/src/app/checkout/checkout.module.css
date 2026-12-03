@@ -203,6 +203,56 @@
   font-size: 1.1rem;
   flex-shrink: 0;
 }
+.methodDisabled {
+  opacity: 0.62;
+  cursor: not-allowed !important;
+  background: rgba(44,21,6,0.03);
+}
+.methodDisabled:hover {
+  border-color: rgba(44,21,6,0.12) !important;
+}
+.comingSoonBadge {
+  margin-left: auto;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: rgba(138,117,96,0.14);
+  color: var(--brown-mid);
+  border: 1px solid rgba(44,21,6,0.12);
+  white-space: nowrap;
+}
+.fieldHintOk {
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  color: #15803d;
+  margin-top: 0.2rem;
+}
+.fieldHintErr {
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  color: #b91c1c;
+  margin-top: 0.2rem;
+}
+.fieldHintInfo {
+  font-family: var(--font-ui);
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 0.2rem;
+}
+.errorBanner {
+  background: rgba(220,38,38,0.08);
+  border: 1px solid rgba(220,38,38,0.25);
+  color: #b91c1c;
+  border-radius: var(--radius-sm);
+  padding: 0.75rem 1rem;
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  margin-bottom: 1rem;
+}
 
 .payInputs { margin-bottom: 1.25rem; }
 

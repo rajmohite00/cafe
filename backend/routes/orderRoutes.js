@@ -1,15 +1,22 @@
 const express = require('express');
 const router = express.Router();
-const { createOrder, getAllOrders, updateOrderStatus, getOrderById, getUserOrders } = require('../controllers/orderController');
+const {
+  createOrder,
+  getAllOrders,
+  updateOrderStatus,
+  getOrderById,
+  getUserOrders,
+} = require('../controllers/orderController');
+const { protect, requireAdmin } = require('../middleware/auth');
 
 router.route('/')
-  .post(createOrder)
-  .get(getAllOrders);
+  .post(protect, createOrder)
+  .get(protect, requireAdmin, getAllOrders);
 
-router.get('/user/:userId', getUserOrders); // Per-user order history
+router.get('/user/:userId', protect, getUserOrders);
 
 router.route('/:id')
-  .get(getOrderById)
-  .put(updateOrderStatus);
+  .get(protect, getOrderById)
+  .put(protect, requireAdmin, updateOrderStatus);
 
 module.exports = router;

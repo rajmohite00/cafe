@@ -132,10 +132,8 @@ export default function CartPage() {
               <div className={styles.paymentIcons}>
                 <span>🔒 Secure Checkout</span>
                 <div className={styles.payMethods}>
-                  <span className={styles.payTag}>UPI</span>
-                  <span className={styles.payTag}>Cards</span>
-                  <span className={styles.payTag}>COD</span>
-                  <span className={styles.payTag}>Wallets</span>
+                  <span className={styles.payTag}>Cash on Delivery</span>
+                  <span className={styles.payTag} style={{ opacity: 0.65 }}>UPI / Cards / Wallets (Coming Soon)</span>
                 </div>
               </div>
             </aside>

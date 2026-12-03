@@ -1,336 +1,356 @@
 const express = require('express');
-const router  = express.Router();
-const { MenuItem, Reservation, Contact, BlogPost, SiteSetting } = require('../models/Dynamic');
+const router = express.Router();
+const {
+  MenuItem,
+  Reservation,
+  Contact,
+  BlogPost,
+  SiteSetting,
+  Subscriber,
+} = require('../models/Dynamic');
+const Activity = require('../models/Activity');
+const { protect, optionalAuth, requireAdmin } = require('../middleware/auth');
+const { normalizeAndValidatePhone, validateEmail, sanitizeObject } = require('../utils/validators');
+const { emitEvent } = require('../utils/eventBus');
 
 const models = {
   menu:         MenuItem,
   reservations: Reservation,
   contacts:     Contact,
   posts:        BlogPost,
+  subscribers:  Subscriber,
 };
 
-// Input validation middleware
-const validateInput = (req, res, next) => {
-  const { body } = req;
-  
-  // Basic XSS protection - sanitize string inputs
-  for (const key in body) {
-    if (typeof body[key] === 'string') {
-      body[key] = body[key].replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-      body[key] = body[key].trim();
-    }
+const PUBLIC_GET_RESOURCES = new Set(['menu', 'posts']);
+const PUBLIC_POST_RESOURCES = new Set(['reservations', 'contacts', 'subscribers']);
+
+const sanitizeMiddleware = (req, _res, next) => {
+  if (req.body && typeof req.body === 'object') {
+    req.body = sanitizeObject(req.body);
   }
-  
   next();
 };
 
-// Rate limiting simulation (basic check)
 const requestCounts = new Map();
 const rateLimit = (req, res, next) => {
-  const ip = req.ip || req.connection.remoteAddress;
+  const ip = req.headers['x-forwarded-for'] || req.ip || req.socket?.remoteAddress || 'unknown';
   const now = Date.now();
-  const windowMs = 60 * 1000; // 1 minute
-  const maxRequests = 100; // 100 requests per minute
-  
-  if (!requestCounts.has(ip)) {
+  const windowMs = 60 * 1000;
+  const maxRequests = 120;
+
+  const data = requestCounts.get(ip);
+  if (!data || now > data.resetTime) {
     requestCounts.set(ip, { count: 1, resetTime: now + windowMs });
   } else {
-    const data = requestCounts.get(ip);
-    if (now > data.resetTime) {
-      data.count = 1;
-      data.resetTime = now + windowMs;
-    } else {
-      data.count++;
-    }
-    
+    data.count += 1;
     if (data.count > maxRequests) {
       return res.status(429).json({
         success: false,
-        message: 'Too many requests. Please try again later.'
+        message: 'Too many requests. Please try again later.',
       });
     }
   }
-  
   next();
 };
 
-// Apply middleware
 router.use(rateLimit);
-router.use(validateInput);
+router.use(sanitizeMiddleware);
 
 // ── Singleton Settings (hours / seo / design) ──────────────────────────────
-// GET  /api/data/settings/:key  → fetch one setting doc
 router.get('/settings/:key', async (req, res) => {
   try {
     const { key } = req.params;
-    
-    // Validate key parameter
     if (!/^[a-zA-Z0-9_-]+$/.test(key)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid setting key format'
-      });
+      return res.status(400).json({ success: false, message: 'Invalid setting key format' });
     }
-    
     const setting = await SiteSetting.findOne({ key });
     res.json({ success: true, data: setting });
   } catch (error) {
     console.error('Settings GET error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to fetch setting'
-    });
+    res.status(500).json({ success: false, message: 'Failed to fetch setting' });
   }
 });
 
-// PUT  /api/data/settings/:key  → upsert (create or update) a setting doc
-router.put('/settings/:key', async (req, res) => {
+router.put('/settings/:key', protect, requireAdmin, async (req, res) => {
   try {
     const { key } = req.params;
     const { value } = req.body;
-    
-    // Validate key parameter
     if (!/^[a-zA-Z0-9_-]+$/.test(key)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid setting key format'
-      });
+      return res.status(400).json({ success: false, message: 'Invalid setting key format' });
     }
-    
-    // Validate value exists
     if (value === undefined || value === null) {
-      return res.status(400).json({
-        success: false,
-        message: 'Setting value is required'
-      });
+      return res.status(400).json({ success: false, message: 'Setting value is required' });
     }
-    
+
     const setting = await SiteSetting.findOneAndUpdate(
       { key },
       { key, value, updatedAt: new Date() },
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
-    
+
+    emitEvent('settings', { key });
     res.json({ success: true, data: setting });
   } catch (error) {
     console.error('Settings PUT error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to update setting'
-    });
+    res.status(500).json({ success: false, message: 'Failed to update setting' });
   }
 });
 
 // ── Generic CRUD ───────────────────────────────────────────────────────────
-router.get('/:resource', async (req, res) => {
+router.get('/:resource', optionalAuth, async (req, res) => {
   try {
     const { resource } = req.params;
     const Model = models[resource];
-    
     if (!Model) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Resource not found' 
-      });
+      return res.status(404).json({ success: false, message: 'Resource not found' });
     }
-    
-    // Pagination support
-    const page = parseInt(req.query.page) || 1;
-    const limit = Math.min(parseInt(req.query.limit) || 50, 100); // Max 100 items
-    const skip = (page - 1) * limit;
-    
-    const data = await Model.find()
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean();
-      
-    const total = await Model.countDocuments();
-    
-    res.status(200).json({ 
-      success: true, 
-      data,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit)
+
+    // Protect private resources (reservations, contacts, subscribers)
+    if (!PUBLIC_GET_RESOURCES.has(resource)) {
+      if (!req.userId) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
       }
+      if (req.userRole !== 'admin') {
+        return res.status(403).json({ success: false, message: 'Forbidden: Admin access required.' });
+      }
+    }
+
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 200);
+    const skip = (page - 1) * limit;
+
+    const filter = resource === 'posts' && req.userRole !== 'admin' ? { status: 'published' } : {};
+
+    const [data, total] = await Promise.all([
+      Model.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Model.countDocuments(filter),
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data,
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
     });
   } catch (error) {
     console.error(`GET /${req.params.resource} error:`, error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to fetch data' 
-    });
+    res.status(500).json({ success: false, message: 'Failed to fetch data' });
   }
 });
 
-router.post('/:resource', async (req, res) => {
+router.post('/:resource', optionalAuth, async (req, res) => {
   try {
     const { resource } = req.params;
     const Model = models[resource];
-    
     if (!Model) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Resource not found' 
-      });
+      return res.status(404).json({ success: false, message: 'Resource not found' });
     }
-    
-    // Basic validation based on resource type
+
+    // Menu & Blog Posts require Admin
+    if (!PUBLIC_POST_RESOURCES.has(resource)) {
+      if (!req.userId) {
+        return res.status(401).json({ success: false, message: 'Authentication required.' });
+      }
+      if (req.userRole !== 'admin') {
+        return res.status(403).json({ success: false, message: 'Forbidden: Admin access required.' });
+      }
+    }
+
+    const payload = { ...req.body };
+    delete payload._id;
+    delete payload.id;
+
     if (resource === 'menu') {
-      const { name, price } = req.body;
-      if (!name || typeof price !== 'number' || price < 0) {
+      const price = Number(payload.price);
+      if (!payload.name || typeof payload.name !== 'string' || !Number.isFinite(price) || price < 0) {
         return res.status(400).json({
           success: false,
-          message: 'Name and valid price are required for menu items'
+          message: 'Dish name and a valid non-negative price are required.',
         });
       }
+      payload.price = price;
+      payload.visible = payload.visible !== false;
     }
-    
+
     if (resource === 'reservations') {
-      const { name, email, date, time, guests } = req.body;
-      if (!name || !email || !date || !time || !guests) {
+      const { name, email, phone, date, time, guests } = payload;
+      if (!name || String(name).trim().length < 2 || !date || !time || !guests) {
         return res.status(400).json({
           success: false,
-          message: 'Name, email, date, time, and guests are required for reservations'
+          message: 'Name, date, time, and guests are required for reservations.',
         });
       }
-      
-      // Email validation
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(email)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid email format'
-        });
+      const emailCheck = validateEmail(email);
+      if (!emailCheck.valid) {
+        return res.status(400).json({ success: false, message: emailCheck.error });
+      }
+      const phoneCheck = normalizeAndValidatePhone(phone);
+      if (!phoneCheck.valid) {
+        return res.status(400).json({ success: false, message: phoneCheck.error });
+      }
+      const guestCount = Number(guests);
+      if (!Number.isFinite(guestCount) || guestCount < 1 || guestCount > 30) {
+        return res.status(400).json({ success: false, message: 'Guests must be between 1 and 30.' });
+      }
+
+      payload.name = String(name).trim();
+      payload.email = emailCheck.email;
+      payload.phone = phoneCheck.phone;
+      payload.guests = Math.floor(guestCount);
+      // Only admin can create pre-confirmed reservations
+      if (req.userRole !== 'admin') {
+        payload.status = 'pending';
+      } else if (!['pending', 'confirmed', 'cancelled'].includes(payload.status)) {
+        payload.status = 'pending';
       }
     }
-    
+
+    if (resource === 'contacts') {
+      const { name, email, message } = payload;
+      if (!name || String(name).trim().length < 2 || !message || String(message).trim().length < 3) {
+        return res.status(400).json({
+          success: false,
+          message: 'Name and message are required.',
+        });
+      }
+      const emailCheck = validateEmail(email);
+      if (!emailCheck.valid) {
+        return res.status(400).json({ success: false, message: emailCheck.error });
+      }
+      payload.name = String(name).trim();
+      payload.email = emailCheck.email;
+      payload.subject = payload.subject ? String(payload.subject).trim() : 'General Inquiry';
+      payload.message = String(message).trim();
+      payload.status = 'unread';
+    }
+
+    if (resource === 'subscribers') {
+      const emailCheck = validateEmail(payload.email);
+      if (!emailCheck.valid) {
+        return res.status(400).json({ success: false, message: emailCheck.error });
+      }
+      const existing = await Subscriber.findOne({ email: emailCheck.email });
+      if (existing) {
+        return res.status(200).json({ success: true, data: existing, message: 'Already subscribed!' });
+      }
+      payload.email = emailCheck.email;
+      payload.status = 'active';
+    }
+
     const newItem = new Model({
-      ...req.body,
+      ...payload,
       createdAt: new Date(),
-      updatedAt: new Date()
+      updatedAt: new Date(),
     });
-    
+
     await newItem.save();
+
+    if (resource === 'reservations') {
+      await Activity.create({
+        type: 'reservation',
+        description: `New table reservation by ${payload.name} (${payload.guests} guests on ${payload.date} at ${payload.time})`,
+        ipAddress: req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'Website',
+      }).catch(() => {});
+      emitEvent('activities', { action: 'created' });
+    } else if (resource === 'contacts') {
+      await Activity.create({
+        type: 'contact',
+        description: `New contact message from ${payload.name}: ${payload.subject}`,
+        ipAddress: req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'Website',
+      }).catch(() => {});
+      emitEvent('activities', { action: 'created' });
+    }
+
+    emitEvent(resource, { action: 'created', id: String(newItem._id) });
     res.status(201).json({ success: true, data: newItem });
   } catch (error) {
     console.error(`POST /${req.params.resource} error:`, error);
-    
-    // Handle validation errors
     if (error.name === 'ValidationError') {
       return res.status(400).json({
         success: false,
         message: 'Validation failed',
-        errors: Object.values(error.errors).map(e => e.message)
+        errors: Object.values(error.errors).map((e) => e.message),
       });
     }
-    
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to create item' 
-    });
+    res.status(500).json({ success: false, message: 'Failed to create item' });
   }
 });
 
-router.put('/:resource/:id', async (req, res) => {
+router.put('/:resource/:id', protect, requireAdmin, async (req, res) => {
   try {
     const { resource, id } = req.params;
     const Model = models[resource];
-    
     if (!Model) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Resource not found' 
-      });
+      return res.status(404).json({ success: false, message: 'Resource not found' });
     }
-    
-    // Validate MongoDB ObjectId
     if (!/^[0-9a-fA-F]{24}$/.test(id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid ID format'
-      });
+      return res.status(400).json({ success: false, message: 'Invalid ID format' });
     }
-    
+
+    // Strip immutable/internal fields to prevent MongoDB immutable _id errors
+    const updatePayload = { ...req.body };
+    delete updatePayload._id;
+    delete updatePayload.id;
+    delete updatePayload.__v;
+    delete updatePayload.createdAt;
+
+    if (resource === 'menu' && updatePayload.price !== undefined) {
+      const price = Number(updatePayload.price);
+      if (!Number.isFinite(price) || price < 0) {
+        return res.status(400).json({ success: false, message: 'Valid non-negative price is required.' });
+      }
+      updatePayload.price = price;
+    }
+
     const updated = await Model.findByIdAndUpdate(
-      id, 
-      { 
-        ...req.body, 
-        updatedAt: new Date() 
-      }, 
+      id,
+      { ...updatePayload, updatedAt: new Date() },
       { new: true, runValidators: true }
     );
-    
+
     if (!updated) {
-      return res.status(404).json({
-        success: false,
-        message: 'Item not found'
-      });
+      return res.status(404).json({ success: false, message: 'Item not found' });
     }
-    
+
+    emitEvent(resource, { action: 'updated', id });
     res.status(200).json({ success: true, data: updated });
   } catch (error) {
     console.error(`PUT /${req.params.resource}/${req.params.id} error:`, error);
-    
-    // Handle validation errors
     if (error.name === 'ValidationError') {
       return res.status(400).json({
         success: false,
         message: 'Validation failed',
-        errors: Object.values(error.errors).map(e => e.message)
+        errors: Object.values(error.errors).map((e) => e.message),
       });
     }
-    
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to update item' 
-    });
+    res.status(500).json({ success: false, message: 'Failed to update item' });
   }
 });
 
-router.delete('/:resource/:id', async (req, res) => {
+router.delete('/:resource/:id', protect, requireAdmin, async (req, res) => {
   try {
     const { resource, id } = req.params;
     const Model = models[resource];
-    
     if (!Model) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Resource not found' 
-      });
+      return res.status(404).json({ success: false, message: 'Resource not found' });
     }
-    
-    // Validate MongoDB ObjectId
     if (!/^[0-9a-fA-F]{24}$/.test(id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid ID format'
-      });
+      return res.status(400).json({ success: false, message: 'Invalid ID format' });
     }
-    
+
     const deleted = await Model.findByIdAndDelete(id);
-    
     if (!deleted) {
-      return res.status(404).json({
-        success: false,
-        message: 'Item not found'
-      });
+      return res.status(404).json({ success: false, message: 'Item not found' });
     }
-    
-    res.status(200).json({ 
-      success: true, 
+
+    emitEvent(resource, { action: 'deleted', id });
+    res.status(200).json({
+      success: true,
       message: 'Item deleted successfully',
-      data: deleted
+      data: deleted,
     });
   } catch (error) {
     console.error(`DELETE /${req.params.resource}/${req.params.id} error:`, error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to delete item' 
-    });
+    res.status(500).json({ success: false, message: 'Failed to delete item' });
   }
 });
 

@@ -4,7 +4,7 @@ const { getModelProxy } = require('../utils/dbFallback');
 const activitySchema = new mongoose.Schema({
   type: {
     type: String,
-    required: true, // e.g., 'visit', 'order_placed', 'contact_sent'
+    required: true,
   },
   description: {
     type: String,
@@ -12,14 +12,13 @@ const activitySchema = new mongoose.Schema({
   },
   ipAddress: {
     type: String,
-    default: 'Unknown'
+    default: 'Unknown',
   },
   timestamp: {
     type: Date,
     default: Date.now,
-  }
-});
+  },
+}, { timestamps: true });
 
 const activityModel = mongoose.model('Activity', activitySchema);
 module.exports = getModelProxy('activities', activityModel);
-

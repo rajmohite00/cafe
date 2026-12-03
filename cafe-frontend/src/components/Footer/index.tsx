@@ -157,7 +157,14 @@ export default function Footer() {
           <div className={styles.bottomInner}>
             <p className={styles.copy}>&copy; {new Date().getFullYear()} Raj&apos;s Cafe. All rights reserved.</p>
             <p className={styles.made}>Made with <Heart size={11} fill="currentColor" /> in New Delhi</p>
-            <a href="/admin" className={styles.adminLink}>Admin Panel</a>
+            <a
+              href={process.env.NEXT_PUBLIC_ADMIN_URL || 'https://rajs-cafe-admin.vercel.app'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.adminLink}
+            >
+              Admin Panel
+            </a>
           </div>
         </div>
       </div>

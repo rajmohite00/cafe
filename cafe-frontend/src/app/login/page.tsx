@@ -4,24 +4,40 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import { validateEmail } from '@/lib/validation';
 import styles from './auth.module.css';
 
 export default function LoginPage() {
   const { login } = useAuth();
-  const router    = useRouter();
+  const router = useRouter();
   const [form, setForm] = useState({ email: '', password: '' });
-  const [error, setError]   = useState('');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const update = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }));
+  const update = (k: string, v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    if (error) setError('');
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const emailCheck = validateEmail(form.email);
+    if (!emailCheck.valid) {
+      setError(emailCheck.error);
+      return;
+    }
+    if (!form.password) {
+      setError('Please enter your password.');
+      return;
+    }
+
     setLoading(true);
     try {
-      await login(form.email, form.password);
-      router.push('/');
+      await login(emailCheck.email, form.password);
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get('redirect');
+      router.push(next && next.startsWith('/') ? next : '/');
     } catch (err: any) {
       setError(err.message || 'Login failed. Please try again.');
     } finally {
@@ -31,12 +47,10 @@ export default function LoginPage() {
 
   return (
     <div className={styles.page}>
-      {/* Background decorations */}
       <div className={styles.bgBlob1} />
       <div className={styles.bgBlob2} />
 
       <div className={styles.card}>
-        {/* Logo */}
         <Link href="/" className={styles.logo}>
           <span className={styles.logoIcon}>☕</span>
           <div>
@@ -46,7 +60,7 @@ export default function LoginPage() {
         </Link>
 
         <h1 className={styles.title}>Welcome Back</h1>
-        <p className={styles.subtitle}>Sign in to place orders & book your table</p>
+        <p className={styles.subtitle}>Sign in to place orders &amp; book your table</p>
 
         {error && <div className={styles.errorBox}>⚠️ {error}</div>}
 
@@ -58,7 +72,7 @@ export default function LoginPage() {
               className={styles.input}
               placeholder="you@example.com"
               value={form.email}
-              onChange={e => update('email', e.target.value)}
+              onChange={(e) => update('email', e.target.value)}
               required
             />
           </div>
@@ -70,7 +84,7 @@ export default function LoginPage() {
               className={styles.input}
               placeholder="••••••••"
               value={form.password}
-              onChange={e => update('password', e.target.value)}
+              onChange={(e) => update('password', e.target.value)}
               required
             />
           </div>

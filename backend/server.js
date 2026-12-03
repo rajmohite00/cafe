@@ -3,47 +3,64 @@ const cors = require('cors');
 const dotenv = require('dotenv');
 const mongoose = require('mongoose');
 
-// Load environment variables FIRST
 dotenv.config();
 
 const app = express();
 
-// ── MongoDB connection with Vercel serverless caching ──────────────────────
-// On Vercel, each function invocation may reuse the same Node process.
-// We cache the connection so we don't reconnect on every request.
-let isConnected = false;
+// ── MongoDB connection with Vercel serverless promise caching ───────────────
+let connectionPromise = null;
+let warnedNoUri = false;
 
 const connectDB = async () => {
-  if (isConnected && mongoose.connection.readyState === 1) return;
+  if (mongoose.connection.readyState === 1) return true;
 
   const MONGODB_URI = process.env.MONGODB_URI;
   if (!MONGODB_URI) {
-    console.warn('⚠️  MONGODB_URI not set — DB features will fail');
-    return;
+    if (!warnedNoUri) {
+      console.warn('⚠️  MONGODB_URI not set — using local JSON datastore');
+      warnedNoUri = true;
+    }
+    return false;
   }
 
-  try {
-    await mongoose.connect(MONGODB_URI, {
-      serverSelectionTimeoutMS: 10000,
-      socketTimeoutMS: 45000,
-      bufferCommands: false,
-    });
-    isConnected = true;
-    console.log('✅ MongoDB Connected');
-  } catch (err) {
-    console.error('❌ MongoDB Connection Error:', err.message);
-    isConnected = false;
+  if (!connectionPromise) {
+    connectionPromise = mongoose
+      .connect(MONGODB_URI, {
+        serverSelectionTimeoutMS: 10000,
+        socketTimeoutMS: 45000,
+        bufferCommands: true,
+      })
+      .then(async () => {
+        console.log('✅ MongoDB Connected');
+        const { ensureAdminUser } = require('./controllers/authController');
+        await ensureAdminUser();
+        return true;
+      })
+      .catch((err) => {
+        console.error('❌ MongoDB Connection Error:', err.message);
+        connectionPromise = null;
+        return false;
+      });
   }
+
+  return connectionPromise;
 };
 
-// Connect immediately on startup
-connectDB();
+// Connect immediately on startup (or seed local fallback admin if offline)
+connectDB().then(async (connected) => {
+  if (!connected && !process.env.VERCEL) {
+    const { ensureAdminUser } = require('./controllers/authController');
+    await ensureAdminUser();
+  }
+});
 
 // ── CORS ───────────────────────────────────────────────────────────────────
 const corsOptions = {
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
-    const envOrigins = process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',').map(s => s.trim()) : [];
+    const envOrigins = process.env.CORS_ORIGIN
+      ? process.env.CORS_ORIGIN.split(',').map((s) => s.trim())
+      : [];
     const hardcoded = [
       'http://localhost:3000',
       'http://localhost:3001',
@@ -54,7 +71,8 @@ const corsOptions = {
       hardcoded.includes(origin) ||
       envOrigins.includes(origin) ||
       origin.endsWith('.vercel.app') ||
-      origin.startsWith('http://localhost:')
+      origin.startsWith('http://localhost:') ||
+      origin.startsWith('http://127.0.0.1:')
     ) {
       callback(null, true);
     } else {
@@ -68,21 +86,36 @@ const corsOptions = {
 
 // ── Middleware ─────────────────────────────────────────────────────────────
 app.use(cors(corsOptions));
-app.options('*', cors(corsOptions)); // handle preflight for all routes
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.options('*', cors(corsOptions));
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
 // Security headers
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
 });
 
-// Ensure DB is connected before every request
-app.use(async (_req, _res, next) => {
-  await connectDB();
+// Sanitize query/body against NoSQL injection
+const { sanitizeObject } = require('./utils/validators');
+app.use((req, _res, next) => {
+  if (req.body && typeof req.body === 'object') req.body = sanitizeObject(req.body);
+  if (req.query && typeof req.query === 'object') req.query = sanitizeObject(req.query);
+  next();
+});
+
+// Ensure DB is connected before API requests
+app.use(async (_req, res, next) => {
+  const connected = await connectDB();
+  if (!connected && process.env.VERCEL && process.env.MONGODB_URI) {
+    return res.status(503).json({
+      success: false,
+      message: 'Database temporarily unavailable. Please try again in a moment.',
+    });
+  }
   next();
 });
 
@@ -91,11 +124,36 @@ const orderRoutes    = require('./routes/orderRoutes');
 const activityRoutes = require('./routes/activityRoutes');
 const authRoutes     = require('./routes/authRoutes');
 const dynamicRoutes  = require('./routes/dynamicRoutes');
+const utilRoutes     = require('./routes/utilRoutes');
+const { protect, requireAdmin } = require('./middleware/auth');
+const { addClient } = require('./utils/eventBus');
 
 app.use('/api/auth',       authRoutes);
 app.use('/api/orders',     orderRoutes);
 app.use('/api/activities', activityRoutes);
 app.use('/api/data',       dynamicRoutes);
+app.use('/api/utils',      utilRoutes);
+
+// Real-time Server-Sent Events stream for authenticated admins
+app.get('/api/events', protect, requireAdmin, (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, timestamp: new Date().toISOString() })}\n\n`);
+  addClient(res);
+
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(`: ping\n\n`);
+    } catch {
+      clearInterval(heartbeat);
+    }
+  }, 20000);
+
+  req.on('close', () => clearInterval(heartbeat));
+});
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -104,21 +162,19 @@ app.get('/api/health', (_req, res) => {
     message: 'Backend is running correctly.',
     timestamp: new Date().toISOString(),
     environment: process.env.NODE_ENV || 'development',
-    mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'fallback',
   });
 });
 
-// Root route — useful for checking deployment
 app.get('/', (_req, res) => {
   res.status(200).json({
     name: "Raj's Cafe API",
-    version: '1.0.0',
+    version: '2.0.0',
     status: 'running',
-    endpoints: ['/api/health', '/api/orders', '/api/data', '/api/auth', '/api/activities'],
+    endpoints: ['/api/health', '/api/orders', '/api/data', '/api/auth', '/api/activities', '/api/utils', '/api/events'],
   });
 });
 
-// Error handler
 app.use((err, _req, res, _next) => {
   console.error('Unhandled error:', err);
   res.status(500).json({
@@ -127,7 +183,6 @@ app.use((err, _req, res, _next) => {
   });
 });
 
-// 404 handler
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -135,7 +190,6 @@ app.use((req, res) => {
   });
 });
 
-// ── Start server (local dev only) ──────────────────────────────────────────
 const PORT = process.env.PORT || 5000;
 if (process.env.NODE_ENV !== 'production') {
   app.listen(PORT, () => {
@@ -144,5 +198,4 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
-// ── Export for Vercel serverless ───────────────────────────────────────────
 module.exports = app;

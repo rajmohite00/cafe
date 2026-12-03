@@ -377,7 +377,7 @@ function downloadBill(order: Order, userName: string) {
 }
 
 export default function OrdersPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, token, loading: authLoading, logout } = useAuth();
   const router = useRouter();
   const [orders, setOrders]       = useState<Order[]>([]);
   const [loading, setLoading]     = useState(true);
@@ -392,9 +392,17 @@ export default function OrdersPage() {
   const cacheKey = user ? `cafe_orders_${user.id}` : null;
 
   const fetchOrders = useCallback(async () => {
-    if (!user) return;
+    if (!user || !token) return;
     try {
-      const res  = await fetch(`${API_URL}/api/orders/user/${user.id}`);
+      const res = await fetch(`${API_URL}/api/orders/user/${user.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (res.status === 401) {
+        logout();
+        router.push('/login');
+        return;
+      }
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         const fresh = data.data as Order[];
@@ -429,7 +437,7 @@ export default function OrdersPage() {
       }
     }
     finally { setLoading(false); }
-  }, [user, cacheKey]);
+  }, [user, token, cacheKey, logout, router]);
 
   useEffect(() => {
     if (!user || !cacheKey) return;

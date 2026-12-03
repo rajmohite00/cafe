@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Calendar, Clock, Users, ChevronRight, CheckCircle } from 'lucide-react';
+import { normalizeIndianPhone, validateEmail } from '@/lib/validation';
 import styles from './Reservation.module.css';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -26,14 +27,26 @@ export default function Reservation() {
     e.preventDefault();
     setLoading(true);
     setError('');
+    const phoneCheck = normalizeIndianPhone(form.phone);
+    const emailCheck = validateEmail(form.email);
+    if (!phoneCheck.valid) {
+      setError(phoneCheck.error);
+      setLoading(false);
+      return;
+    }
+    if (!emailCheck.valid) {
+      setError(emailCheck.error);
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch(`${API_URL}/api/data/reservations`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name:     form.name,
-          email:    form.email,
-          phone:    form.phone,
+          name:     form.name.trim(),
+          email:    emailCheck.email,
+          phone:    phoneCheck.phone,
           date:     form.date,
           time:     form.time,
           guests:   Number(form.guests),
@@ -43,7 +56,7 @@ export default function Reservation() {
         }),
       });
       const data = await res.json();
-      if (!data.success) throw new Error(data.message || 'Failed to book');
+      if (!res.ok || !data.success) throw new Error(data.message || 'Failed to book');
       setSubmitted(true);
     } catch (err: any) {
       setError(err.message || 'Something went wrong. Please try again.');
@@ -202,14 +215,16 @@ export default function Reservation() {
                       />
                     </div>
                     <div className="form-group">
-                      <label className="form-label">Phone</label>
+                      <label className="form-label">Phone (10 Digits)</label>
                       <input 
                         className={`form-input ${!form.phone && error ? 'invalid error input-error' : ''}`} 
                         aria-invalid={!form.phone && error ? 'true' : 'false'}
-                        placeholder="+91 98765 43210" 
-                        type="tel" 
+                        placeholder="9876543210" 
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
                         value={form.phone} 
-                        onChange={e => { update('phone', e.target.value); setError(''); }} 
+                        onChange={e => { update('phone', e.target.value.replace(/\D/g, '').slice(0, 10)); setError(''); }} 
                         required 
                       />
                     </div>
@@ -244,12 +259,22 @@ export default function Reservation() {
                   <div className={styles.stepBtns}>
                     <button type="button" className="btn-outline" onClick={() => { setError(''); setStep(1); }}>Back</button>
                     <button type="button" className="btn-primary" onClick={() => {
-                      if (!form.name || !form.email || !form.phone) {
-                        setError('Please enter your name, email, and phone number.');
-                      } else {
-                        setError('');
-                        setStep(3);
+                      if (form.name.trim().length < 2) {
+                        setError('Please enter your full name.');
+                        return;
                       }
+                      const pCheck = normalizeIndianPhone(form.phone);
+                      if (!pCheck.valid) {
+                        setError(pCheck.error);
+                        return;
+                      }
+                      const eCheck = validateEmail(form.email);
+                      if (!eCheck.valid) {
+                        setError(eCheck.error);
+                        return;
+                      }
+                      setError('');
+                      setStep(3);
                     }}>Review</button>
                   </div>
                   {error && (

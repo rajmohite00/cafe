@@ -2,7 +2,10 @@
 
 import React, { useState } from 'react';
 import { Mail, Send, CheckCircle, AlertCircle } from 'lucide-react';
+import { validateEmail } from '@/lib/validation';
 import styles from './Contact.module.css';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
 export default function Contact() {
   const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
@@ -19,23 +22,34 @@ export default function Contact() {
     e.preventDefault();
     setError('');
 
-    if (!form.name || !form.email || !form.message) {
+    if (!form.name.trim() || !form.email.trim() || !form.message.trim()) {
       setError('Please fill in all required fields (Name, Email, Message).');
+      return;
+    }
+
+    const emailCheck = validateEmail(form.email);
+    if (!emailCheck.valid) {
+      setError(emailCheck.error);
       return;
     }
 
     setLoading(true);
 
     try {
-      const res = await fetch('/api/contact', {
+      const res = await fetch(`${API_URL}/api/data/contacts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          name: form.name.trim(),
+          email: emailCheck.email,
+          subject: form.subject.trim() || 'General Inquiry',
+          message: form.message.trim(),
+        }),
       });
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to send message.');
+        throw new Error(data.message || data.error || 'Failed to send message.');
       }
 
       setSubmitted(true);
