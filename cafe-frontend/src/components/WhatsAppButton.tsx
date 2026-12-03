@@ -1,11 +1,18 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { MessageCircle } from 'lucide-react';
 
 const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919876543210').replace(/\D/g, '');
 const DEFAULT_MSG = "Hello Raj's Cafe! I'd like to inquire about menu / table booking.";
+const HIDDEN_PATHS = ['/cart', '/checkout', '/login', '/signup'];
 
 export default function WhatsAppButton() {
+  const pathname = usePathname();
+  if (pathname && HIDDEN_PATHS.some((p) => pathname.startsWith(p))) {
+    return null;
+  }
+
   const href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(DEFAULT_MSG)}`;
 
   return (
@@ -17,13 +24,13 @@ export default function WhatsAppButton() {
       title="Chat on WhatsApp"
       style={{
         position: 'fixed',
-        bottom: '22px',
-        right: '22px',
+        bottom: '20px',
+        right: '20px',
         zIndex: 90,
         display: 'inline-flex',
         alignItems: 'center',
         gap: '8px',
-        padding: '12px 16px',
+        padding: '11px 15px',
         borderRadius: '999px',
         background: '#25D366',
         color: '#ffffff',
