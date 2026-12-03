@@ -10,12 +10,17 @@ const app = express();
 // ── MongoDB connection with Vercel serverless promise caching ───────────────
 let connectionPromise = null;
 let warnedNoUri = false;
+let lastDbError = null;
 
 const connectDB = async () => {
-  if (mongoose.connection.readyState === 1) return true;
+  if (mongoose.connection.readyState === 1) {
+    lastDbError = null;
+    return true;
+  }
 
   const MONGODB_URI = process.env.MONGODB_URI;
   if (!MONGODB_URI) {
+    lastDbError = 'MONGODB_URI is not set';
     if (!warnedNoUri) {
       console.warn('⚠️  MONGODB_URI not set — using local JSON datastore');
       warnedNoUri = true;
@@ -31,12 +36,14 @@ const connectDB = async () => {
         bufferCommands: true,
       })
       .then(async () => {
+        lastDbError = null;
         console.log('✅ MongoDB Connected');
         const { ensureAdminUser } = require('./controllers/authController');
         await ensureAdminUser();
         return true;
       })
       .catch((err) => {
+        lastDbError = err.message;
         console.error('❌ MongoDB Connection Error:', err.message);
         connectionPromise = null;
         return false;
@@ -107,35 +114,59 @@ app.use((req, _res, next) => {
   next();
 });
 
-// Ensure DB is connected before API requests
-app.use(async (_req, res, next) => {
+// ── DB-independent routes (health & PIN lookup) ────────────────────────────
+const utilRoutes = require('./routes/utilRoutes');
+app.use('/api/utils', utilRoutes);
+
+app.get('/api/health', async (_req, res) => {
+  await connectDB();
+  res.status(200).json({
+    status: 'OK',
+    message: 'Backend is running correctly.',
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV || 'development',
+    mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    ...(lastDbError ? { dbError: lastDbError } : {}),
+  });
+});
+
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    name: "Raj's Cafe API",
+    version: '2.0.0',
+    status: 'running',
+    endpoints: ['/api/health', '/api/orders', '/api/data', '/api/auth', '/api/activities', '/api/utils', '/api/events'],
+  });
+});
+
+// Ensure DB is connected before DB-backed API requests
+const requireDB = async (_req, res, next) => {
   const connected = await connectDB();
   if (!connected && process.env.VERCEL && process.env.MONGODB_URI) {
     return res.status(503).json({
       success: false,
-      message: 'Database temporarily unavailable. Please try again in a moment.',
+      message: 'Database connection unavailable. Please check MONGODB_URI on the server.',
+      ...(lastDbError ? { error: lastDbError } : {}),
     });
   }
   next();
-});
+};
 
-// ── Routes ─────────────────────────────────────────────────────────────────
+// ── DB-backed Routes ───────────────────────────────────────────────────────
 const orderRoutes    = require('./routes/orderRoutes');
 const activityRoutes = require('./routes/activityRoutes');
 const authRoutes     = require('./routes/authRoutes');
 const dynamicRoutes  = require('./routes/dynamicRoutes');
-const utilRoutes     = require('./routes/utilRoutes');
 const { protect, requireAdmin } = require('./middleware/auth');
 const { addClient } = require('./utils/eventBus');
 
-app.use('/api/auth',       authRoutes);
-app.use('/api/orders',     orderRoutes);
-app.use('/api/activities', activityRoutes);
-app.use('/api/data',       dynamicRoutes);
-app.use('/api/utils',      utilRoutes);
+app.use('/api/auth',       requireDB, authRoutes);
+app.use('/api/orders',     requireDB, orderRoutes);
+app.use('/api/activities', requireDB, activityRoutes);
+app.use('/api/data',       requireDB, dynamicRoutes);
 
 // Real-time Server-Sent Events stream for authenticated admins
-app.get('/api/events', protect, requireAdmin, (req, res) => {
+app.get('/api/events', requireDB, protect, requireAdmin, (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -153,26 +184,6 @@ app.get('/api/events', protect, requireAdmin, (req, res) => {
   }, 20000);
 
   req.on('close', () => clearInterval(heartbeat));
-});
-
-// Health check
-app.get('/api/health', (_req, res) => {
-  res.status(200).json({
-    status: 'OK',
-    message: 'Backend is running correctly.',
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development',
-    mongodb: mongoose.connection.readyState === 1 ? 'connected' : 'fallback',
-  });
-});
-
-app.get('/', (_req, res) => {
-  res.status(200).json({
-    name: "Raj's Cafe API",
-    version: '2.0.0',
-    status: 'running',
-    endpoints: ['/api/health', '/api/orders', '/api/data', '/api/auth', '/api/activities', '/api/utils', '/api/events'],
-  });
 });
 
 app.use((err, _req, res, _next) => {

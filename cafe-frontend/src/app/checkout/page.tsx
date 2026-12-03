@@ -96,10 +96,11 @@ export default function CheckoutPage() {
       setPinState({ checking: true, verified: false, invalid: false, message: 'Verifying PIN code…', locality: '' });
       try {
         const res = await fetch(`${API_URL}/api/utils/pincode/${pin}`);
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
         if (cancelled) return;
 
-        if (!res.ok || !data.success) {
+        // Only HTTP 400 (explicitly invalid PIN from India Post) marks PIN invalid
+        if (res.status === 400 && data && data.verified === false) {
           setPinState({
             checking: false,
             verified: false,
@@ -110,7 +111,7 @@ export default function CheckoutPage() {
           return;
         }
 
-        if (data.verified) {
+        if (res.ok && data?.success && data?.verified) {
           setForm((f) => ({
             ...f,
             city: data.city || f.city,
@@ -123,15 +124,46 @@ export default function CheckoutPage() {
             message: `Verified: ${data.locality ? `${data.locality}, ` : ''}${data.city}, ${data.state}`,
             locality: data.locality || '',
           });
-        } else {
+          return;
+        }
+
+        // Fallback: query India Post directly if backend proxy returned 5xx/unavailable
+        const directRes = await fetch(`https://api.postalpincode.in/pincode/${pin}`);
+        const directJson = await directRes.json();
+        if (cancelled) return;
+        const rec = Array.isArray(directJson) ? directJson[0] : null;
+        if (rec?.Status === 'Success' && Array.isArray(rec.PostOffice) && rec.PostOffice.length > 0) {
+          const po = rec.PostOffice[0];
+          const city = po.District || po.Block || po.Division || '';
+          const state = po.State || '';
+          setForm((f) => ({ ...f, city: city || f.city, state: state || f.state }));
+          setPinState({
+            checking: false,
+            verified: true,
+            invalid: false,
+            message: `Verified: ${po.Name ? `${po.Name}, ` : ''}${city}, ${state}`,
+            locality: po.Name || '',
+          });
+          return;
+        }
+        if (rec?.Status === 'Error') {
           setPinState({
             checking: false,
             verified: false,
-            invalid: false,
-            message: '6-digit PIN format valid (enter City & State)',
+            invalid: true,
+            message: 'Invalid PIN code. No Indian post office found for this PIN code.',
             locality: '',
           });
+          return;
         }
+
+        setPinState({
+          checking: false,
+          verified: false,
+          invalid: false,
+          message: '6-digit PIN format valid (enter City & State)',
+          locality: '',
+        });
       } catch {
         if (!cancelled) {
           setPinState({
