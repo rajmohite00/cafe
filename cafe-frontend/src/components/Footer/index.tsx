@@ -22,11 +22,13 @@ const links = {
   ],
 };
 
+const WHATSAPP_NUMBER = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919876543210').replace(/\D/g, '');
+
 const socials = [
-  { icon: MessageCircle, href: '#', label: 'Instagram' },
-  { icon: Share2,        href: '#', label: 'Facebook'  },
-  { icon: Globe,         href: '#', label: 'Twitter'   },
-  { icon: Rss,           href: '#', label: 'YouTube'   },
+  { icon: MessageCircle, href: `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Hello Raj's Cafe!")}`, label: 'WhatsApp', external: true },
+  { icon: Share2,        href: '/#contact', label: 'Send Inquiry', external: false },
+  { icon: Globe,         href: 'https://maps.google.com/?q=Connaught+Place+New+Delhi', label: 'Google Maps', external: true },
+  { icon: Rss,           href: '/blog', label: 'Blog & Stories', external: false },
 ];
 
 const LeafDecor = () => (
@@ -97,8 +99,15 @@ export default function Footer() {
                 The perfect blend of aroma &amp; ambiance. Serving artisan coffee and gourmet food since 2010.
               </p>
               <div className={styles.socials}>
-                {socials.map(({ icon: Icon, href, label }) => (
-                  <a key={label} href={href} className={styles.socialLink} aria-label={label}>
+                {socials.map(({ icon: Icon, href, label, external }) => (
+                  <a
+                    key={label}
+                    href={href}
+                    className={styles.socialLink}
+                    aria-label={label}
+                    title={label}
+                    {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                  >
                     <Icon size={16} strokeWidth={1.8}/>
                   </a>
                 ))}

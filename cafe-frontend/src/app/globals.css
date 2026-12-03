@@ -57,6 +57,7 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 80px;
+  overflow-x: clip;
 }
 
 body {
@@ -66,7 +67,7 @@ body {
   background: var(--bg);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 img, video { display: block; max-width: 100%; }
@@ -343,6 +344,11 @@ button { cursor: pointer; font-family: inherit; border: none; background: none; 
 
   .container {
     width: min(var(--container), 92vw);
+  }
+
+  /* Prevent iOS Safari automatic zoom on input focus */
+  input, select, textarea, .form-input, .form-select, .form-textarea {
+    font-size: 16px !important;
   }
 
   /* Buttons full-width on tiny screens */

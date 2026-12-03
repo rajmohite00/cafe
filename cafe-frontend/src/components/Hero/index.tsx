@@ -6,113 +6,121 @@ import styles from './Hero.module.css';
 /* ══════════════════════════════════════════════
    CONSTANTS — tune to your frame set
 ══════════════════════════════════════════════ */
-const FIRST_FRAME    = 1;
-const TOTAL_FRAMES   = 240;
-const STEAM_FROM     = 220;    // frame where kettle is gone, only steam
-const FPS            = 18;     // playback speed
-const BASE_URL       = '/coffee-frames/ezgif-frame-';
-const EXT            = '.jpg';
+const FIRST_FRAME  = 1;
+const TOTAL_FRAMES = 240;
+const STEAM_FROM   = 220;
+const FPS          = 18;
+const BASE_URL     = '/coffee-frames/ezgif-frame-';
+const EXT          = '.jpg';
 
 function pad3(n: number) { return String(n).padStart(3, '0'); }
 function url(n: number)  { return `${BASE_URL}${pad3(n)}${EXT}`; }
 
 /* ══════════════════════════════════════════════
-   Frame preloader + canvas player hook
+   Progressive frame preloader + canvas player hook
+   Shows frame 1 immediately instead of blocking on all 240 frames
 ══════════════════════════════════════════════ */
 function useCoffeePlayer(canvasRef: React.RefObject<HTMLCanvasElement | null>) {
-  const [loaded, setLoaded] = useState(false);
-  const imgsRef  = useRef<HTMLImageElement[]>([]);
-  const idxRef   = useRef(0);          // current frame index (0-based)
-  const phaseRef = useRef<'fill'|'steam'>('fill');
+  const [ready, setReady] = useState(false);
+  const imgsRef = useRef<(HTMLImageElement | null)[]>(new Array(TOTAL_FRAMES).fill(null));
 
-  /* Preload every frame */
   useEffect(() => {
-    let done = 0;
-    const total = TOTAL_FRAMES - FIRST_FRAME + 1;
-    const imgs: HTMLImageElement[] = [];
+    let cancelled = false;
+    const imgs = imgsRef.current;
 
-    for (let n = FIRST_FRAME; n <= TOTAL_FRAMES; n++) {
-      const img = new Image();
-      img.src = url(n);
-      img.onload = img.onerror = () => {
-        done++;
-        if (done === total) {
-          imgsRef.current = imgs;
-          setLoaded(true);
+    const loadFrame = (n: number) =>
+      new Promise<void>((resolve) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url(n);
+        img.onload = img.onerror = () => {
+          if (!cancelled) {
+            imgs[n - FIRST_FRAME] = img;
+            if (n === FIRST_FRAME) setReady(true);
+          }
+          resolve();
+        };
+      });
+
+    const streamFrames = async () => {
+      // Load frame 1 immediately for instant first paint
+      await loadFrame(FIRST_FRAME);
+
+      // Load remaining frames in small batches so network isn't saturated
+      const batchSize = 12;
+      for (let start = FIRST_FRAME + 1; start <= TOTAL_FRAMES && !cancelled; start += batchSize) {
+        const batch: Promise<void>[] = [];
+        for (let n = start; n < start + batchSize && n <= TOTAL_FRAMES; n++) {
+          batch.push(loadFrame(n));
         }
-      };
-      imgs.push(img);
-    }
+        await Promise.all(batch);
+      }
+    };
+
+    streamFrames();
+    return () => { cancelled = true; };
   }, []);
 
-  /* Canvas playback loop */
   useEffect(() => {
-    if (!loaded) return;
+    if (!ready) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const imgs  = imgsRef.current;
-    const total = imgs.length;
-    const steamIdx = STEAM_FROM - FIRST_FRAME; // 0-based index of steam start
+    const imgs = imgsRef.current;
+    const steamIdx = STEAM_FROM - FIRST_FRAME;
+    let lastValidImg = imgs[0];
 
-    // Size canvas to first frame
-    const first = imgs[0];
-    if (first?.naturalWidth) {
-      canvas.width  = first.naturalWidth;
-      canvas.height = first.naturalHeight;
+    if (lastValidImg?.naturalWidth) {
+      canvas.width = lastValidImg.naturalWidth;
+      canvas.height = lastValidImg.naturalHeight;
+      ctx.drawImage(lastValidImg, 0, 0, canvas.width, canvas.height);
     }
 
     let frameIdx = 0;
-    let phase: 'fill'|'steam' = 'fill';
+    let phase: 'fill' | 'steam' = 'fill';
 
     const interval = setInterval(() => {
-      const img = imgs[frameIdx];
-      if (img?.complete && img.naturalWidth) {
-        if (frameIdx === 0 && img.naturalWidth) {
-          canvas.width  = img.naturalWidth;
-          canvas.height = img.naturalHeight;
+      const candidate = imgs[frameIdx];
+      if (candidate?.complete && candidate.naturalWidth) {
+        lastValidImg = candidate;
+        if (canvas.width !== candidate.naturalWidth) {
+          canvas.width = candidate.naturalWidth;
+          canvas.height = candidate.naturalHeight;
         }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      }
+        ctx.drawImage(candidate, 0, 0, canvas.width, canvas.height);
 
-      if (phase === 'fill') {
-        frameIdx++;
-        if (frameIdx >= total) {
-          phase    = 'steam';
-          frameIdx = steamIdx;
+        if (phase === 'fill') {
+          frameIdx++;
+          if (frameIdx >= TOTAL_FRAMES) {
+            phase = 'steam';
+            frameIdx = steamIdx;
+          }
+        } else {
+          frameIdx++;
+          if (frameIdx >= TOTAL_FRAMES) frameIdx = steamIdx;
         }
-      } else {
-        frameIdx++;
-        if (frameIdx >= total) frameIdx = steamIdx; // loop steam
       }
-
-      idxRef.current   = frameIdx;
-      phaseRef.current = phase;
     }, 1000 / FPS);
 
     return () => clearInterval(interval);
-  }, [loaded, canvasRef]);
+  }, [ready, canvasRef]);
 
-  return loaded;
+  return ready;
 }
 
-/* ══════════════════════════════════════════════
-   Hero Component
-══════════════════════════════════════════════ */
 export default function Hero() {
-  const heroRef  = useRef<HTMLElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const textRef  = useRef<HTMLDivElement>(null);
+  const heroRef    = useRef<HTMLElement>(null);
+  const canvasRef  = useRef<HTMLCanvasElement>(null);
+  const textRef    = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
-  const mxRef    = useRef(0);
-  const myRef    = useRef(0);
-  const rafRef   = useRef<number>(0);
+  const mxRef      = useRef(0);
+  const myRef      = useRef(0);
+  const rafRef     = useRef<number>(0);
 
   const ready = useCoffeePlayer(canvasRef);
 
-  /* Mouse parallax for subtle text drift */
   const onMouse = useCallback((e: MouseEvent) => {
     const r = heroRef.current?.getBoundingClientRect();
     if (!r) return;
@@ -129,14 +137,12 @@ export default function Hero() {
       const p = Math.min(y / h, 1);
       const mx = mxRef.current, my = myRef.current;
 
-      // Text: slight parallax + fade on scroll
       if (textRef.current) {
         textRef.current.style.transform =
           `translateY(${y * 0.12 + my * 6}px) translateX(${mx * 10}px)`;
         textRef.current.style.opacity = String(Math.max(0, 1 - p * 2));
       }
 
-      // Dark overlay: lightens/darkens slightly with scroll
       if (overlayRef.current) {
         const extra = p * 0.25;
         overlayRef.current.style.opacity = String(0.48 + extra);
@@ -155,8 +161,6 @@ export default function Hero() {
 
   return (
     <section ref={heroRef} id="hero" className={styles.hero}>
-
-      {/* ── Full-screen video canvas (actual frames) ── */}
       <div className={styles.canvasWrap}>
         {!ready && (
           <div className={styles.loadScreen} aria-hidden="true">
@@ -171,16 +175,11 @@ export default function Hero() {
         />
       </div>
 
-      {/* ── Dark cinematic overlay so text is readable ── */}
       <div ref={overlayRef} className={styles.overlay} aria-hidden="true" />
-
-      {/* ── Gradient overlays for depth ── */}
       <div className={styles.gradLeft}   aria-hidden="true" />
       <div className={styles.gradBottom} aria-hidden="true" />
 
-      {/* ── Text content ── */}
       <div ref={textRef} className={styles.content}>
-
         <h1 className={styles.headline}>
           The Perfect<br />
           <em className={styles.accent}>Aroma</em>
@@ -216,23 +215,19 @@ export default function Hero() {
             Book a Table
           </a>
         </div>
-
       </div>
 
-      {/* Scroll-down hint */}
       <div className={styles.scrollHint} aria-hidden="true">
         <div className={styles.scrollLine} />
         <span className={styles.scrollTxt}>Scroll</span>
       </div>
 
-      {/* Bottom wave */}
       <div className={styles.wave} aria-hidden="true">
         <svg viewBox="0 0 1440 90" preserveAspectRatio="none">
           <path d="M0,45 C360,90 720,0 1080,45 C1260,68 1380,30 1440,45 L1440,90 L0,90Z"
             fill="#E8D9BB"/>
         </svg>
       </div>
-
     </section>
   );
 }

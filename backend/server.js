@@ -186,6 +186,44 @@ app.get('/api/events', requireDB, protect, requireAdmin, (req, res) => {
   req.on('close', () => clearInterval(heartbeat));
 });
 
+// Admin full database JSON backup export
+app.get('/api/backup', requireDB, protect, requireAdmin, async (_req, res) => {
+  try {
+    const User = require('./models/User');
+    const Order = require('./models/Order');
+    const Activity = require('./models/Activity');
+    const {
+      MenuItem,
+      Reservation,
+      Contact,
+      BlogPost,
+      SiteSetting,
+      Subscriber,
+    } = require('./models/Dynamic');
+
+    const [users, orders, activities, menu, reservations, contacts, posts, settings, subscribers] =
+      await Promise.all([
+        User.find({}).select('-password').lean(),
+        Order.find({}).sort({ createdAt: -1 }).lean(),
+        Activity.find({}).sort({ timestamp: -1 }).limit(200).lean(),
+        MenuItem.find({}).lean(),
+        Reservation.find({}).lean(),
+        Contact.find({}).lean(),
+        BlogPost.find({}).lean(),
+        SiteSetting.find({}).lean(),
+        Subscriber.find({}).lean(),
+      ]);
+
+    res.status(200).json({
+      success: true,
+      exportedAt: new Date().toISOString(),
+      data: { users, orders, activities, menu, reservations, contacts, posts, settings, subscribers },
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message || 'Backup export failed' });
+  }
+});
+
 app.use((err, _req, res, _next) => {
   console.error('Unhandled error:', err);
   res.status(500).json({

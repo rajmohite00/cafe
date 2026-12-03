@@ -32,7 +32,7 @@ export default function Location() {
                 India
               </p>
               <a
-                href="https://maps.google.com"
+                href="https://maps.google.com/?q=Connaught+Place+New+Delhi"
                 target="_blank"
                 rel="noopener noreferrer"
                 className={styles.mapLink}

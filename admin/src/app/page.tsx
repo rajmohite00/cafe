@@ -144,7 +144,7 @@ const DEFAULT_SEO: SeoSettings = {
   title: "Raj's Cafe — Luxury Dining Experience",
   description: "Experience the finest cafe dining at Raj's Cafe. Artisanal coffee, gourmet cuisine, and an unforgettable atmosphere. Book your table today.",
   keywords: "Raj's Cafe, luxury cafe, fine dining, artisan coffee, gourmet food",
-  ogImage: '/hero-dish.png',
+  ogImage: '/og-preview.jpg',
   gaId: '',
   verification: '',
 };
@@ -1705,6 +1705,36 @@ export default function AdminPage() {
             <span className={styles.guestEmail}>{formatDateTime(adminUser.lastLoginAt)}</span>
           </div>
         </div>
+      </div>
+
+      <div className={styles.editCard} style={{ marginBottom: '1.5rem' }}>
+        <h3 className={styles.editTitle}>Database Backup &amp; Export</h3>
+        <p className={styles.pageSubtitle} style={{ marginBottom: '1rem' }}>
+          Download a complete JSON snapshot of all orders, customers, reservations, menu, contacts, posts, and settings.
+        </p>
+        <button
+          type="button"
+          className={styles.primaryBtn}
+          onClick={async () => {
+            try {
+              const res = await apiCall<any>(`${API_URL}/api/backup`, {}, token, handleLogout);
+              const blob = new Blob([JSON.stringify(res, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `rajscafe-backup-${new Date().toISOString().split('T')[0]}.json`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(() => URL.revokeObjectURL(url), 2000);
+              showToast('✓ Database backup downloaded');
+            } catch (err: any) {
+              showToast(`✗ Backup failed: ${err.message}`);
+            }
+          }}
+        >
+          <Save size={14} /> Download Full Database Backup (.json)
+        </button>
       </div>
 
       <div className={styles.editCard}>

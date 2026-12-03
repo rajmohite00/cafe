@@ -4,7 +4,10 @@ import { useState } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import { validateEmail } from '@/lib/validation';
 import styles from './loyalty.module.css';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
 
 const tiers = [
   { name: 'Brew Starter',    points: '0–499',   color: '#8A7560', icon: '🌱', perks: ['1 point per ₹10 spent', 'Birthday treat', 'Member-only offers'] },
@@ -25,10 +28,34 @@ export default function LoyaltyPage() {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [email, setEmail] = useState('');
   const [joined, setJoined] = useState(false);
+  const [joinError, setJoinError] = useState('');
+  const [joining, setJoining] = useState(false);
 
-  const handleJoin = (e: React.FormEvent) => {
+  const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (email) setJoined(true);
+    setJoinError('');
+    const check = validateEmail(email);
+    if (!check.valid) {
+      setJoinError(check.error);
+      return;
+    }
+    setJoining(true);
+    try {
+      const res = await fetch(`${API_URL}/api/data/subscribers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: check.email }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Could not join right now.');
+      }
+      setJoined(true);
+    } catch (err: any) {
+      setJoinError(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      setJoining(false);
+    }
   };
 
   return (
@@ -140,8 +167,13 @@ export default function LoyaltyPage() {
                           required
                         />
                       </div>
-                      <button type="submit" className={`btn-primary ${styles.joinBtn}`} id="loyalty-signup-submit">
-                        🎉 Join Free & Get 100 Bonus Points
+                      {joinError && (
+                        <p style={{ color: '#f87171', fontSize: '0.82rem', marginBottom: '0.5rem' }}>
+                          ⚠ {joinError}
+                        </p>
+                      )}
+                      <button type="submit" className={`btn-primary ${styles.joinBtn}`} id="loyalty-signup-submit" disabled={joining}>
+                        {joining ? 'Joining…' : '🎉 Join Free & Get 100 Bonus Points'}
                       </button>
                       <p className={styles.joinNote}>No credit card required · Unsubscribe anytime</p>
                     </form>

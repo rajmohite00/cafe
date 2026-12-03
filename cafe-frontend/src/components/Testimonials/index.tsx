@@ -60,7 +60,7 @@ export default function Testimonials() {
               Genuine reviews from guests who experienced the perfect blend of
               culture, coffee, and community at Raj&apos;s Cafe.
             </p>
-            <a href="#" className={`${styles.feedbackBtn} reveal delay-3`}>Share Your Feedback</a>
+            <a href="/#contact" className={`${styles.feedbackBtn} reveal delay-3`}>Share Your Feedback</a>
           </div>
 
           {/* Cards */}

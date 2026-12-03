@@ -305,8 +305,8 @@ function downloadBill(order: Order, userName: string) {
     <div class="logo-container">
       <div class="logo">Raj's<span>Cafe</span></div>
       <div class="company-details">
-        123 Connaught Place, New Delhi – 110001<br/>
-        +91 98765 43210 &bull; rajscafe.in<br/>
+        12-A Connaught Place, New Delhi – 110001<br/>
+        +91 98765 43210 &bull; hello@rajscafe.in<br/>
         GSTIN: 07ABCDE1234F1Z5
       </div>
     </div>
@@ -660,7 +660,7 @@ export default function OrdersPage() {
                               className={styles.downloadBtn}
                               onClick={() => downloadBill(order, user!.name)}
                             >
-                              📄 Download Bill (PDF)
+                              📄 Download / Print Invoice
                             </button>
                           )}
                         </div>

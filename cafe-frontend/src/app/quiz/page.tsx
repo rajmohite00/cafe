@@ -42,8 +42,8 @@ const questions = [
 const results: Record<string, { name: string; desc: string; emoji: string; price: string; slug: string }> = {
   bold:   { name: 'South Indian Filter Coffee', emoji: '☕', desc: 'Rich, full-bodied, and deeply satisfying — brewed through a traditional brass filter with our darkest roast.', price: '₹80', slug: 'filter-coffee' },
   smooth: { name: 'Masala Chai',               emoji: '🍵', desc: 'Perfectly spiced, creamy, and comforting — our award-winning blend of Assam tea, ginger, cardamom, and milk.', price: '₹60', slug: 'masala-chai' },
-  fruity: { name: 'Cold Brew Coffee',          emoji: '🧊', desc: 'Bright, refreshing, and surprisingly sweet. Steeped 24 hours for a clean, naturally fruity finish.', price: '₹140', slug: 'cold-brew' },
-  sweet:  { name: 'Saffron Latte',            emoji: '💛', desc: 'Velvety oat milk latte tinted gold with Kashmiri saffron — floral, creamy, and irresistibly unique.', price: '₹160', slug: 'saffron-latte' },
+  fruity: { name: 'Chilled Mango Lassi',       emoji: '🥭', desc: 'Bright, refreshing, and naturally sweet — Alphonso mango blended with thick creamy dahi and cardamom.', price: '₹110', slug: 'mango-lassi' },
+  sweet:  { name: 'Warm Gulab Jamun',          emoji: '🍮', desc: 'Soft milk dumplings soaked in rose-water and saffron sugar syrup — warm, indulgent, and unforgettable.', price: '₹90', slug: 'gulab-jamun' },
 };
 
 function getResult(answers: string[]) {

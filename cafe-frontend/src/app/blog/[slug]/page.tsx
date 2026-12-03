@@ -104,6 +104,8 @@ export default function BlogArticlePage({ params }: { params: Promise<{ slug: st
   const { slug } = use(params);
   const [article, setArticle] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [sharedMsg, setSharedMsg] = useState('');
+  const [bookmarked, setBookmarked] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -285,12 +287,35 @@ export default function BlogArticlePage({ params }: { params: Promise<{ slug: st
             <Link href="/blog" className="btn-outline" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}>
               <ArrowLeft size={16} /> More Articles
             </Link>
-            <div style={{ display: 'flex', gap: '0.75rem' }}>
-              <button className="btn-outline" style={{ padding: '0.6rem 1rem' }}>
+            <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+              {sharedMsg && <span style={{ fontSize: '0.8rem', color: 'var(--amber)' }}>{sharedMsg}</span>}
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ padding: '0.6rem 1rem' }}
+                aria-label="Share article"
+                onClick={async () => {
+                  const shareUrl = window.location.href;
+                  if (navigator.share) {
+                    try { await navigator.share({ title: article.title, url: shareUrl }); return; } catch {}
+                  }
+                  try {
+                    await navigator.clipboard.writeText(shareUrl);
+                    setSharedMsg('Link copied!');
+                    setTimeout(() => setSharedMsg(''), 2500);
+                  } catch {}
+                }}
+              >
                 <Share2 size={16} />
               </button>
-              <button className="btn-outline" style={{ padding: '0.6rem 1rem' }}>
-                <Bookmark size={16} />
+              <button
+                type="button"
+                className="btn-outline"
+                style={{ padding: '0.6rem 1rem', borderColor: bookmarked ? 'var(--amber)' : undefined, color: bookmarked ? 'var(--amber)' : undefined }}
+                aria-label="Bookmark article"
+                onClick={() => setBookmarked((b) => !b)}
+              >
+                <Bookmark size={16} fill={bookmarked ? 'currentColor' : 'none'} />
               </button>
             </div>
           </div>
