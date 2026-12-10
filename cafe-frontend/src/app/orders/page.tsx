@@ -496,7 +496,7 @@ export default function OrdersPage() {
           <div className={styles.header}>
             <div>
               <span className="section-label">My Account</span>
-              <h1 className={styles.title}>Order History</h1>
+              <h1 className={styles.title}>Order</h1>
               <p className={styles.subtitle}>
                 Welcome back, <strong>{user!.name}</strong> · Synced {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                 <span className={styles.liveIndicator}>
