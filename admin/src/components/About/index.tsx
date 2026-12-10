@@ -37,8 +37,8 @@ export default function About() {
             <div className={`${styles.imgCol} reveal-left`}>
               <div className={styles.imgWrap}>
                 <Image
-                  src="/chef.png"
-                  alt="Chef at Raj's Cafe crafting coffee with care"
+                  src="/chef.jpg"
+                  alt="Barista and chef at Raj's Cafe crafting coffee with care"
                   fill
                   sizes="(max-width: 900px) 90vw, 45vw"
                   className={styles.img}
