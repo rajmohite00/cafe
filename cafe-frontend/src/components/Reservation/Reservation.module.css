@@ -172,35 +172,179 @@
   border-color: var(--amber-dark);
 }
 
-/* ── Custom date input ── */
-.dateInput {
+/* ── Custom Date Selector ── */
+.datePickerWrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.dateTrigger {
   width: 100%;
-  padding: 0.65rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.72rem 0.95rem;
   border-radius: var(--radius-sm);
   border: 1.5px solid rgba(44,21,6,0.18);
-  background: rgba(255,253,249,0.85);
+  background: rgba(255,253,249,0.9);
   color: var(--brown);
   font-family: var(--font-ui);
   font-size: 0.9rem;
   font-weight: 500;
-  outline: none;
-  appearance: none;
-  -webkit-appearance: none;
   cursor: pointer;
   transition: border-color 0.2s, box-shadow 0.2s;
   box-shadow: 0 1px 4px rgba(44,21,6,0.06);
+  text-align: left;
 }
-.dateInput:hover {
-  border-color: var(--amber);
-}
-.dateInput:focus {
+.dateTrigger:hover { border-color: var(--amber); }
+.dateTrigger:focus-visible {
+  outline: none;
   border-color: var(--amber);
   box-shadow: 0 0 0 3px rgba(232,148,26,0.15);
 }
-.dateInput::-webkit-calendar-picker-indicator {
-  opacity: 0.6;
+
+.dateTriggerLeft {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.dateTriggerIcon { color: var(--amber); flex-shrink: 0; }
+.dateTriggerValue { color: var(--brown); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dateTriggerPlaceholder { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dateTriggerChev { color: var(--muted); flex-shrink: 0; transition: transform 0.2s; }
+.dateTriggerChevOpen { transform: rotate(180deg); color: var(--amber-dark); }
+
+.quickDates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.quickDateBtn {
+  padding: 0.28rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(44,21,6,0.14);
+  background: rgba(255,253,249,0.7);
+  color: var(--brown-mid);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 600;
   cursor: pointer;
-  filter: sepia(1) saturate(3) hue-rotate(5deg);
+  transition: all 0.18s;
+}
+.quickDateBtn:hover {
+  border-color: var(--amber);
+  color: var(--amber-dark);
+  background: rgba(232,148,26,0.08);
+}
+.quickDateActive {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #fff !important;
+}
+
+.calendarPopover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  width: min(320px, 88vw);
+  background: #FFFDF9;
+  border: 1px solid rgba(232,148,26,0.28);
+  border-radius: 14px;
+  padding: 1rem;
+  box-shadow: 0 18px 48px rgba(44,21,6,0.2), 0 4px 12px rgba(44,21,6,0.08);
+}
+
+.calHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+.calMonthLabel {
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  color: var(--brown);
+  font-weight: 600;
+}
+.calNavBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(44,21,6,0.12);
+  background: rgba(240,230,208,0.45);
+  color: var(--brown);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.16s;
+}
+.calNavBtn:hover:not(:disabled) {
+  border-color: var(--amber);
+  background: rgba(232,148,26,0.14);
+  color: var(--amber-dark);
+}
+.calNavBtn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.calWeekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-bottom: 0.35rem;
+}
+.calWeekday {
+  text-align: center;
+  font-family: var(--font-ui);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0.2rem 0;
+}
+
+.calDaysGrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+.calDayBtn {
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--brown);
+  font-family: var(--font-ui);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.calDayBtn:hover:not(:disabled) {
+  background: rgba(232,148,26,0.14);
+  border-color: rgba(232,148,26,0.35);
+}
+.calDayToday {
+  border-color: rgba(232,148,26,0.5);
+  color: var(--amber-dark);
+}
+.calDaySelected {
+  background: var(--amber) !important;
+  border-color: var(--amber) !important;
+  color: #fff !important;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(232,148,26,0.3);
+}
+.calDayDisabled {
+  color: rgba(138,117,96,0.38);
+  cursor: not-allowed;
+  text-decoration: line-through;
 }
 
 .stepBtns {

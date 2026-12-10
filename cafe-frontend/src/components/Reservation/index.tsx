@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Calendar, Clock, Users, ChevronRight, CheckCircle } from 'lucide-react';
 import { normalizeIndianPhone, validateEmail } from '@/lib/validation';
+import DateSelector, { formatReadableDate, toLocalYMD } from './DateSelector';
 import styles from './Reservation.module.css';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
@@ -75,7 +76,7 @@ export default function Reservation() {
             <h2 className={styles.successTitle}>Reservation Confirmed!</h2>
             <p className={styles.successText}>
               Thank you, <strong>{form.name}</strong>. Your table for {form.guests} guests 
-              on {form.date} at {form.time} has been requested. We&apos;ll send a confirmation 
+              on <strong>{formatReadableDate(form.date)}</strong> at <strong>{form.time}</strong> has been requested. We&apos;ll send a confirmation 
               to <strong>{form.email}</strong> within 30 minutes.
             </p>
             <button onClick={() => { setSubmitted(false); setStep(1); setForm({ date:'',time:'',guests:'2',name:'',email:'',phone:'',occasion:'',requests:'' }); }} className="btn-outline">
@@ -144,15 +145,11 @@ export default function Reservation() {
                 <div className={styles.stepContent}>
                   <div className={styles.formRow}>
                     <div className="form-group">
-                      <label className="form-label">Date</label>
-                      <input
-                        type="date"
-                        className={`${styles.dateInput} ${!form.date && error ? 'invalid error input-error' : ''}`}
-                        aria-invalid={!form.date && error ? 'true' : 'false'}
+                      <label className="form-label" htmlFor="reservation-date-trigger">Date</label>
+                      <DateSelector
                         value={form.date}
-                        min={new Date().toISOString().split('T')[0]}
-                        onChange={e => { update('date', e.target.value); setError(''); }}
-                        required
+                        hasError={!form.date && Boolean(error)}
+                        onChange={(ymd) => { update('date', ymd); setError(''); }}
                       />
                     </div>
                     <div className="form-group">
@@ -181,8 +178,11 @@ export default function Reservation() {
                     className="btn-primary"
                     style={{ width: '100%', justifyContent: 'center', marginTop: '0.5rem' }}
                     onClick={() => {
+                      const todayYMD = toLocalYMD(new Date());
                       if (!form.date || !form.time) {
                         setError('Please select a date and preferred time.');
+                      } else if (form.date < todayYMD) {
+                        setError('Please select today or a future date.');
                       } else {
                         setError('');
                         setStep(2);
@@ -291,7 +291,7 @@ export default function Reservation() {
                   <h3 className={styles.reviewTitle}>Confirm Your Reservation</h3>
                   <div className={styles.reviewGrid}>
                     {[
-                      ['Date',    form.date],
+                      ['Date',    formatReadableDate(form.date)],
                       ['Time',    form.time],
                       ['Guests',  `${form.guests} Guests`],
                       ['Name',    form.name],
