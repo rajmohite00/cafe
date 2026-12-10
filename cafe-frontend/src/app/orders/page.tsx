@@ -382,6 +382,7 @@ export default function OrdersPage() {
   const [orders, setOrders]       = useState<Order[]>([]);
   const [loading, setLoading]     = useState(true);
   const [expanded, setExpanded]   = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Completed' | 'Cancelled'>('All');
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
 
   useEffect(() => {
@@ -461,11 +462,18 @@ export default function OrdersPage() {
   }, [fetchOrders, user, cacheKey]);
 
   // ── Computed stats ──
-  const totalSpent     = orders.filter(o => o.status !== 'Cancelled').reduce((a, o) => a + o.totalAmount, 0);
+  const activeOrders   = orders.filter(o => o.status !== 'Cancelled');
+  const totalSpent     = activeOrders.reduce((a, o) => a + o.totalAmount, 0);
   const completedCount = orders.filter(o => o.status === 'Completed').length;
   const pendingCount   = orders.filter(o => ['Pending','Preparing','Ready'].includes(o.status)).length;
   const cancelledCount = orders.filter(o => o.status === 'Cancelled').length;
-  const avgOrder       = completedCount > 0 ? Math.round(totalSpent / completedCount) : 0;
+  const avgOrder       = activeOrders.length > 0 ? Math.round(totalSpent / activeOrders.length) : 0;
+  const filteredOrders = orders.filter(o => {
+    if (statusFilter === 'Active') return ['Pending', 'Preparing', 'Ready'].includes(o.status);
+    if (statusFilter === 'Completed') return o.status === 'Completed';
+    if (statusFilter === 'Cancelled') return o.status === 'Cancelled';
+    return true;
+  });
   const favouriteItem  = (() => {
     const counts: Record<string, number> = {};
     orders.forEach(o => o.items.forEach(i => {
@@ -490,7 +498,7 @@ export default function OrdersPage() {
               <span className="section-label">My Account</span>
               <h1 className={styles.title}>Order History</h1>
               <p className={styles.subtitle}>
-                Welcome back, <strong>{user!.name}</strong> · Live updates every 5s
+                Welcome back, <strong>{user!.name}</strong> · Synced {lastUpdated.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                 <span className={styles.liveIndicator}>
                   <span className={styles.liveDot} />
                   Live
@@ -527,26 +535,46 @@ export default function OrdersPage() {
 
           {/* ── Orders List ── */}
           <div className={styles.ordersSection}>
-            <h2 className={styles.sectionTitle}>
-              All Orders
-              <span className={styles.orderCount}>{orders.length}</span>
-            </h2>
+            <div className={styles.orderFilters}>
+              <h2 className={styles.sectionTitle} style={{ marginBottom: 0 }}>
+                All Orders
+                <span className={styles.orderCount}>{filteredOrders.length}</span>
+              </h2>
+              {orders.length > 0 && (
+                <div className={styles.filterPills}>
+                  {(['All', 'Active', 'Completed', 'Cancelled'] as const).map(f => (
+                    <button
+                      key={f}
+                      type="button"
+                      className={`${styles.filterPill} ${statusFilter === f ? styles.filterPillActive : ''}`}
+                      onClick={() => setStatusFilter(f)}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {loading ? (
               <div className={styles.loadingState}>
                 <div className={styles.spinner} />
                 <p>Loading your orders…</p>
               </div>
-            ) : orders.length === 0 ? (
+            ) : filteredOrders.length === 0 ? (
               <div className={styles.emptyState}>
                 <div className={styles.emptyIcon}>🍽️</div>
-                <h3>No orders yet</h3>
-                <p>Your order history will appear here once you place your first order.</p>
-                <Link href="/#menu" className="btn-primary">Browse Our Menu</Link>
+                <h3>{orders.length === 0 ? 'No orders yet' : `No ${statusFilter.toLowerCase()} orders`}</h3>
+                <p>
+                  {orders.length === 0
+                    ? 'Your order history will appear here once you place your first order.'
+                    : 'Switch filter above to view your other orders.'}
+                </p>
+                {orders.length === 0 && <Link href="/#menu" className="btn-primary">Browse Our Menu</Link>}
               </div>
             ) : (
               <div className={styles.ordersList}>
-                {orders.map(order => {
+                {filteredOrders.map(order => {
                   const cfg = STATUS_CONFIG[order.status] || STATUS_CONFIG.Pending;
                   const isOpen = expanded === order._id;
                   const isActive = ['Pending','Preparing','Ready'].includes(order.status);
@@ -567,6 +595,10 @@ export default function OrdersPage() {
                             #{order._id.slice(-6).toUpperCase()}
                           </span>
                           <span className={styles.orderDate}>{formatDate(order.createdAt)}</span>
+                          <span className={styles.mobileItemsPreview}>
+                            {order.items.slice(0, 2).map(i => `${i.name} ×${i.quantity}`).join(', ')}
+                            {order.items.length > 2 && ` +${order.items.length - 2} more`}
+                          </span>
                         </div>
 
                         <div className={styles.cardCenter}>
@@ -631,6 +663,18 @@ export default function OrdersPage() {
                                 <span>₹{item.price * item.quantity}</span>
                               </div>
                             ))}
+                            {(() => {
+                              const sub = order.items.reduce((s, i) => s + i.price * i.quantity, 0);
+                              const gstVal = Math.round(sub * 0.05);
+                              const delVal = Math.max(order.totalAmount - sub - gstVal, 0);
+                              return (
+                                <>
+                                  <div className={styles.itemsSubRow}><span>Subtotal</span><span>₹{sub}</span></div>
+                                  <div className={styles.itemsSubRow}><span>GST (5%)</span><span>₹{gstVal}</span></div>
+                                  <div className={styles.itemsSubRow}><span>Delivery</span><span>₹{delVal}</span></div>
+                                </>
+                              );
+                            })()}
                             <div className={styles.itemsTotal}>
                               <span>Grand Total</span>
                               <span></span><span></span>

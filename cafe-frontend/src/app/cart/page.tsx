@@ -86,11 +86,16 @@ export default function CartPage() {
                       <div className={styles.itemBottom}>
                         {/* Qty */}
                         <div className={styles.qtyControl}>
-                          <button className={styles.qtyBtn} onClick={() => updateQty(item.slug, item.quantity - 1)}><Minus size={13} /></button>
+                          <button className={styles.qtyBtn} aria-label={`Decrease ${item.name} quantity`} onClick={() => updateQty(item.slug, item.quantity - 1)}><Minus size={13} /></button>
                           <span className={styles.qtyVal}>{item.quantity}</span>
-                          <button className={styles.qtyBtn} onClick={() => updateQty(item.slug, item.quantity + 1)}><Plus size={13} /></button>
+                          <button className={styles.qtyBtn} aria-label={`Increase ${item.name} quantity`} onClick={() => updateQty(item.slug, item.quantity + 1)}><Plus size={13} /></button>
                         </div>
-                        <span className={styles.itemTotal}>₹{item.price * item.quantity}</span>
+                        <div style={{ textAlign: 'right' }}>
+                          <span className={styles.itemTotal}>₹{item.price * item.quantity}</span>
+                          {item.quantity > 1 && (
+                            <div style={{ fontSize: '0.72rem', color: 'var(--muted)' }}>₹{item.price} each</div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
