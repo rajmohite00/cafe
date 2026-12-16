@@ -7,7 +7,7 @@ import { Search, ShoppingCart, Star, Clock, Flame, Leaf, ArrowLeft, Check } from
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import type { MenuItem } from '@/context/CartContext';
-import { menuItems as staticMenuItems, categories as staticCategories } from '@/data/menuData';
+import { menuItems as staticMenuItems } from '@/data/menuData';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import styles from './menu.module.css';

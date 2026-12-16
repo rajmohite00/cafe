@@ -144,7 +144,6 @@ export default function DateSelector({ value, onChange, hasError = false }: Date
         id="reservation-date-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-invalid={hasError ? 'true' : 'false'}
         data-date={value || ''}
         className={`${styles.dateTrigger} ${hasError ? 'invalid error input-error' : ''}`}
         onClick={handleOpenToggle}

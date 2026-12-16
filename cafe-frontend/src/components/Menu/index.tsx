@@ -7,7 +7,7 @@ import { ShoppingCart, Star, Clock, Flame, Leaf } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import type { MenuItem } from '@/context/CartContext';
-import { menuItems as staticMenuItems, categories as staticCategories } from '@/data/menuData';
+import { menuItems as staticMenuItems } from '@/data/menuData';
 import styles from './Menu.module.css';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';

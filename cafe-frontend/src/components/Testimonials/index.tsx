@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Quote, Star } from 'lucide-react';
 import styles from './Testimonials.module.css';
 
@@ -60,7 +61,7 @@ export default function Testimonials() {
               Genuine reviews from guests who experienced the perfect blend of
               culture, coffee, and community at Raj&apos;s Cafe.
             </p>
-            <a href="/#contact" className={`${styles.feedbackBtn} reveal delay-3`}>Share Your Feedback</a>
+            <Link href="/#contact" className={`${styles.feedbackBtn} reveal delay-3`}>Share Your Feedback</Link>
           </div>
 
           {/* Cards */}
